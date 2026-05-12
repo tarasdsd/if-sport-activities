@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>PE Tilt Game - Team Mode</title>
+<style>
+body { font-family: Arial; text-align:center; background:#1e1e2f; color:white;}
+video { transform: scaleX(-1); width:280px;}
+button { padding:12px 25px; margin:10px; font-size:16px;}
+.option { margin:10px; font-size:18px;}
+#arrows { font-size:50px; margin:15px;}
+.active { color:yellow; }
+.team { font-size:22px; margin:10px;}
+</style>
+</head>
+
+<body>
+
+<h1>PE Tilt Game (Team Mode)</h1>
+
+<button onclick="startGame()">Start Game</button>
+
+<div id="game" style="display:none;">
+<video id="video" autoplay></video>
+
+<div class="team" id="teamTurn"></div>
+
+<h3 id="question"></h3>
+<div id="leftOpt"></div>
+<div id="rightOpt"></div>
+
+<div id="arrows">
+<span id="leftArrow">⬅️</span>
+<span id="rightArrow">➡️</span>
+</div>
+
+<p id="timer"></p>
+</div>
+
+<div id="end" style="display:none;">
+<h2>🏆 Leaderboard</h2>
+<p id="leaderboard"></p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+
+let questions = [
+["If it is sunny, he will play basketball outside.","If it is rainy, he will play basketball inside.",0],
+["If it is rainy, she will play badminton inside.","If it is sunny, she will play badminton inside.",0],
+["If it is sunny, they will play football outside.","If it is stormy, they will play football outside.",0],
+["If it is windy, he will fly a kite.","If it is stormy, he will fly a kite.",0],
+["If it is rainy, they will exercise indoors.","If it is sunny, they will exercise indoors.",0],
+["If it is sunny, she will run in the park.","If it is stormy, she will run in the park.",0],
+["If it is cloudy, he will jog outside.","If it is stormy, he will jog outside.",0],
+["If it is sunny, she will catch the ball outside.","If it is rainy, she will catch the ball outside.",0],
+["If it is windy, they will play soccer outside.","If it is stormy, they will play soccer outside.",0],
+["If it is rainy, she will do yoga indoors.","If it is sunny, she will do yoga indoors.",0]
+];
+
+// randomize answers
+questions = questions.map(q=>{
+ if(Math.random()>0.5){
+   return [q[1],q[0],1-q[2]];
+ }
+ return q;
+});
+
+let current=0;
+let team="A";
+let scoreA=0, scoreB=0;
+let timer;
+
+function startGame(){
+ document.querySelector("button").style.display="none";
+ document.getElementById("game").style.display="block";
+ loadQ();
+}
+
+function loadQ(){
+ if(current>=questions.length) return endGame();
+
+ document.getElementById("teamTurn").innerText="Team "+team+"'s turn";
+
+ let q=questions[current];
+ document.getElementById("question").innerText="Choose:";
+ document.getElementById("leftOpt").innerText="A: "+q[0];
+ document.getElementById("rightOpt").innerText="B: "+q[1];
+
+ startTimer();
+}
+
+function startTimer(){
+ let t=5;
+ document.getElementById("timer").innerText="Time: "+t;
+
+ timer=setInterval(()=>{
+  t--;
+  document.getElementById("timer").innerText="Time: "+t;
+  if(t==0){
+    clearInterval(timer);
+    switchTeam();
+    next();
+  }
+ },1000);
+}
+
+function answer(side){
+ clearInterval(timer);
+
+ let correct = questions[current][2];
+
+ if(side===correct){
+   if(team==="A") scoreA++;
+   else scoreB++;
+   sound(true);
+ } else {
+   sound(false);
+ }
+
+ switchTeam();
+ next();
+}
+
+function switchTeam(){
+ team = (team==="A") ? "B" : "A";
+}
+
+function next(){
+ current++;
+ loadQ();
+}
+
+function endGame(){
+ document.getElementById("game").style.display="none";
+ document.getElementById("end").style.display="block";
+
+ let result="";
+ if(scoreA>scoreB){
+   result="🏆 Team A Wins!<br>";
+ } else if(scoreB>scoreA){
+   result="🏆 Team B Wins!<br>";
+ } else {
+   result="🤝 It's a Draw!<br>";
+ }
+
+ result += "Team A: "+scoreA+"<br>Team B: "+scoreB;
+
+ document.getElementById("leaderboard").innerHTML=result;
+}
+
+function sound(ok){
+ let a=new Audio(ok?
+ "https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg":
+ "https://actions.google.com/sounds/v1/cartoon/boing.ogg");
+ a.play();
+}
+
+// webcam + tilt detection
+const video=document.getElementById("video");
+
+navigator.mediaDevices.getUserMedia({video:true}).then(s=>{
+ video.srcObject=s;
+});
+
+let lastX=null;
+
+function detectTilt(x){
+ if(lastX===null){ lastX=x; return; }
+ let diff=x-lastX;
+
+ if(diff>0.02){
+  document.getElementById("rightArrow").classList.add("active");
+  answer(1);
+ }
+ if(diff<-0.02){
+  document.getElementById("leftArrow").classList.add("active");
+  answer(0);
+ }
+ lastX=x;
+}
+
+const faceMesh = new FaceMesh.FaceMesh({
+ locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`
+});
+
+faceMesh.setOptions({maxNumFaces:1});
+
+faceMesh.onResults(res=>{
+ if(res.multiFaceLandmarks.length>0){
+  let nose = res.multiFaceLandmarks[0][1];
+  detectTilt(nose.x);
+ }
+});
+
+const camera = new Camera(video,{
+ onFrame: async()=>{ await faceMesh.send({image:video}); },
+ width:300,height:200
+});
+
+camera.start();
+
+</script>
+</body>
+</html>
